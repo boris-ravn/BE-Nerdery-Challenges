@@ -120,7 +120,16 @@ where rc.rental_count > ra.rental_avg;
     - Results should be grouped by customer and ordered by rental_span_days in descending order
 */
 
--- your query here
+select
+	c.first_name, c.last_name,
+	min(r.rental_date) as first_rental,
+	max(r.rental_date) as last_rental,
+	extract(day from max(r.rental_date) - min(r.rental_date)) as rental_span_days
+from customer c
+join rental r
+	on r.customer_id = c.customer_id
+group by c.customer_id 
+order by rental_span_days desc;
 
 /*
     Challenge 7.
