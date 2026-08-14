@@ -66,8 +66,15 @@ where r.rental_date >= current_date - interval '10 years';
 */
 
 
--- your query here
-
+select 
+	f.title,
+	i.inventory_id
+from film f
+join inventory i
+	on i.film_id = f.film_id
+left join rental r
+	on r.inventory_id = i.inventory_id
+where r.rental_id is null;
 
 
 
