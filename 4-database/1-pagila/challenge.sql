@@ -139,7 +139,24 @@ order by rental_span_days desc;
 */
 
 
--- your query here
+select
+	c.first_name, c.last_name
+from customer c
+left join rental r
+	on r.customer_id = c.customer_id
+left join inventory i
+	on r.inventory_id = i.inventory_id
+left join film f
+	on f.film_id = i.film_id
+left join film_category fc
+	on fc.film_id = f.film_id
+left join category ca
+	on ca.category_id = fc.category_id
+group by c.customer_id
+having count(distinct ca.category_id) < (
+	select count(*)
+	from category
+);
 
 
 /*
