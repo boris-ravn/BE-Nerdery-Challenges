@@ -180,7 +180,22 @@ having count(distinct ca.category_id) < (
     How often should it be refreshed?
 */
 
--- your work here
+select
+	c.name,
+	sum(p.amount) as total_revenue
+from category c
+left join film_category fc
+	on c.category_id = fc.category_id
+left join film f
+	on fc.film_id = f.film_id
+left join inventory i
+	on f.film_id = i.film_id
+left join rental r
+	on i.inventory_id = r.inventory_id
+left join payment p
+	on r.rental_id = p.rental_id
+group by c.category_id, c.name
+order by total_revenue desc;
 
 
 
