@@ -87,8 +87,28 @@ where r.rental_id is null;
 */
 
 
-
--- your query here
+with rental_count as (
+	select 
+		f.film_id,
+		f.title,
+		count(r.rental_id) as rental_count
+	from film f
+	left join inventory i
+		on i.film_id = f.film_id
+	left join rental r
+		on r.inventory_id = i.inventory_id
+	group by f.film_id, f.title
+),
+rental_avg as (
+	select avg(rental_count) as rental_avg
+	from rental_count
+)
+select
+	rc.title,
+	rc.rental_count
+from rental_count rc
+cross join rental_avg ra
+where rc.rental_count > ra.rental_avg;
 
 /*
     Challenge 6.
