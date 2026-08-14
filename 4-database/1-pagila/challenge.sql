@@ -9,7 +9,14 @@
  */
 
 
--- your query here
+select 
+	c.name as category,
+	count(fc.film_id) as film_count
+from category c
+left join film_category fc
+	on fc.category_id = c.category_id 
+group by c.category_id
+order by category;
 
 
  /*
