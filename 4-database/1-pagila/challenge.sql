@@ -9,7 +9,14 @@
  */
 
 
--- your query here
+select 
+	c.name as category,
+	count(fc.film_id) as film_count
+from category c
+left join film_category fc
+	on fc.category_id = c.category_id 
+group by c.category_id
+order by category;
 
 
  /*
@@ -21,9 +28,15 @@
     - The query should limit results to only the top 5 highest-spending customers
  */
 
- -- your query here
-
-
+select
+    c.first_name, c.last_name,
+    sum(p.amount) as total_spent
+from customer c
+left join payment p
+    on p.customer_id = c.customer_id
+group by c.customer_id 
+order by total_spent desc
+limit 5;
 
 
 /*
@@ -36,8 +49,13 @@
 */
 
 
--- your query here
-
+select  distinct f.title
+from film f
+join inventory i
+	on i.film_id = f.film_id
+join rental r
+	on r.inventory_id = i.inventory_id
+where r.rental_date >= current_date - interval '10 years';
 
 /*
     Challenge 4.
@@ -48,8 +66,15 @@
 */
 
 
--- your query here
-
+select 
+	f.title,
+	i.inventory_id
+from film f
+join inventory i
+	on i.film_id = f.film_id
+left join rental r
+	on r.inventory_id = i.inventory_id
+where r.rental_id is null;
 
 
 
@@ -62,8 +87,28 @@
 */
 
 
-
--- your query here
+with rental_count as (
+	select 
+		f.film_id,
+		f.title,
+		count(r.rental_id) as rental_count
+	from film f
+	left join inventory i
+		on i.film_id = f.film_id
+	left join rental r
+		on r.inventory_id = i.inventory_id
+	group by f.film_id, f.title
+),
+rental_avg as (
+	select avg(rental_count) as rental_avg
+	from rental_count
+)
+select
+	rc.title,
+	rc.rental_count
+from rental_count rc
+cross join rental_avg ra
+where rc.rental_count > ra.rental_avg;
 
 /*
     Challenge 6.
@@ -75,7 +120,16 @@
     - Results should be grouped by customer and ordered by rental_span_days in descending order
 */
 
--- your query here
+select
+	c.first_name, c.last_name,
+	min(r.rental_date) as first_rental,
+	max(r.rental_date) as last_rental,
+	extract(day from max(r.rental_date) - min(r.rental_date)) as rental_span_days
+from customer c
+join rental r
+	on r.customer_id = c.customer_id
+group by c.customer_id 
+order by rental_span_days desc;
 
 /*
     Challenge 7.
@@ -85,7 +139,24 @@
 */
 
 
--- your query here
+select
+	c.first_name, c.last_name
+from customer c
+left join rental r
+	on r.customer_id = c.customer_id
+left join inventory i
+	on r.inventory_id = i.inventory_id
+left join film f
+	on f.film_id = i.film_id
+left join film_category fc
+	on fc.film_id = f.film_id
+left join category ca
+	on ca.category_id = fc.category_id
+group by c.customer_id
+having count(distinct ca.category_id) < (
+	select count(*)
+	from category
+);
 
 
 /*
@@ -109,7 +180,45 @@
     How often should it be refreshed?
 */
 
--- your work here
+create materialized view revenue_by_category as
+select
+	c.name,
+	sum(p.amount) as total_revenue
+from category c
+left join film_category fc
+	on c.category_id = fc.category_id
+left join film f
+	on fc.film_id = f.film_id
+left join inventory i
+	on f.film_id = i.film_id
+left join rental r
+	on i.inventory_id = r.inventory_id
+left join payment p
+	on r.rental_id = p.rental_id
+group by c.category_id, c.name;
+
+select * 
+from revenue_by_category
+order by total_revenue desc;
+
+select * 
+from revenue_by_category
+order by total_revenue desc
+limit 3;
+
+refresh materialized view revenue_by_category;
+
+/*
+A materialized view is preferable to a regular view when the query is complex or 
+expensive to execute, especially when the data does not need to be real-time. A 
+materialized view stores the query result, so subsequent queries can access the 
+precomputed data without recalculating the entire query each time.
+
+The refresh frequency depends on how often the underlying data changes and how 
+fresh the results need to be. For example, a report that only needs daily data 
+could be refreshed once a day, while data that changes more frequently may require 
+more frequent refreshes.
+*/
 
 
 
