@@ -180,6 +180,7 @@ having count(distinct ca.category_id) < (
     How often should it be refreshed?
 */
 
+create materialized view revenue_by_category as
 select
 	c.name,
 	sum(p.amount) as total_revenue
@@ -194,8 +195,30 @@ left join rental r
 	on i.inventory_id = r.inventory_id
 left join payment p
 	on r.rental_id = p.rental_id
-group by c.category_id, c.name
+group by c.category_id, c.name;
+
+select * 
+from revenue_by_category
 order by total_revenue desc;
+
+select * 
+from revenue_by_category
+order by total_revenue desc
+limit 3;
+
+refresh materialized view revenue_by_category;
+
+/*
+A materialized view is preferable to a regular view when the query is complex or 
+expensive to execute, especially when the data does not need to be real-time. A 
+materialized view stores the query result, so subsequent queries can access the 
+precomputed data without recalculating the entire query each time.
+
+The refresh frequency depends on how often the underlying data changes and how 
+fresh the results need to be. For example, a report that only needs daily data 
+could be refreshed once a day, while data that changes more frequently may require 
+more frequent refreshes.
+*/
 
 
 
