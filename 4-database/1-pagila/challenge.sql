@@ -28,9 +28,15 @@ order by category;
     - The query should limit results to only the top 5 highest-spending customers
  */
 
- -- your query here
-
-
+select
+    c.first_name, c.last_name,
+    sum(p.amount) as total_spent
+from customer c
+left join payment p
+    on p.customer_id = c.customer_id
+group by c.customer_id 
+order by total_spent desc
+limit 5;
 
 
 /*
