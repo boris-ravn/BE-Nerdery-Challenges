@@ -49,8 +49,13 @@ limit 5;
 */
 
 
--- your query here
-
+select  distinct f.title
+from film f
+join inventory i
+	on i.film_id = f.film_id
+join rental r
+	on r.inventory_id = i.inventory_id
+where r.rental_date >= current_date - interval '10 years';
 
 /*
     Challenge 4.
