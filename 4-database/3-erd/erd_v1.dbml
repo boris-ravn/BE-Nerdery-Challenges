@@ -1,0 +1,324 @@
+// T-Shirt Store API - ERD
+// Money is stored in minor units (cents). Single currency store-wide.
+
+Enum user_role {
+  manager
+  client
+}
+
+Enum product_status {
+  active
+  disabled
+}
+
+Enum order_status {
+  pending
+  paid
+  processing
+  shipped
+  cancelled
+}
+
+Enum payment_method {
+  payment_link
+  payment_intent
+}
+
+Enum payment_status {
+  pending
+  succeeded
+  failed
+  refunded
+}
+
+Enum notification_status {
+  pending
+  sent
+  failed
+}
+
+// ---------------------------------------------------------------- auth
+
+Table users {
+  id uuid [pk, default: `gen_random_uuid()`]
+  email varchar [not null, unique]
+  password_hash varchar [not null]
+  first_name varchar [not null]
+  last_name varchar [not null]
+  role user_role [not null, default: 'client']
+  password_changed_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table password_reset_tokens {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id]
+  token_hash varchar [not null, unique]
+  expires_at timestamptz [not null]
+  used_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id
+  }
+}
+
+Table refresh_tokens {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id]
+  token_hash varchar [not null, unique]
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id
+  }
+}
+
+// ---------------------------------------------------------------- catalog
+
+Table categories {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name varchar [not null, unique]
+  slug varchar [not null, unique]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table products {
+  id uuid [pk, default: `gen_random_uuid()`]
+  category_id uuid [not null, ref: > categories.id]
+  name varchar [not null]
+  description text
+  status product_status [not null, default: 'active']
+  deleted_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (category_id, created_at)
+  }
+}
+
+Table product_images {
+  id uuid [pk, default: `gen_random_uuid()`]
+  product_id uuid [not null, ref: > products.id]
+  s3_key varchar [not null]
+  position int [not null, default: 0]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (product_id, position)
+  }
+}
+
+Table skus {
+  id uuid [pk, default: `gen_random_uuid()`]
+  product_id uuid [not null, ref: > products.id]
+  sku_code varchar [not null, unique]
+  size varchar [not null]
+  color varchar [not null]
+  price int [not null, note: 'minor units']
+  stock int [not null, default: 0]
+  deleted_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    product_id
+    (product_id, size, color) [unique]
+  }
+}
+
+// ---------------------------------------------------------------- cart
+
+Table carts {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, unique, ref: - users.id]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table cart_items {
+  id uuid [pk, default: `gen_random_uuid()`]
+  cart_id uuid [not null, ref: > carts.id]
+  sku_id uuid [not null, ref: > skus.id]
+  quantity int [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (cart_id, sku_id) [unique]
+  }
+}
+
+Table likes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id]
+  product_id uuid [not null, ref: > products.id]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    product_id
+    (user_id, product_id) [unique]
+  }
+}
+
+// ---------------------------------------------------------------- orders
+
+Table orders {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id]
+  guest_email varchar
+  status order_status [not null, default: 'pending']
+  total int [not null, note: 'minor units']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, created_at)
+    (user_id, status, created_at)
+    (status, created_at)
+  }
+}
+
+Table order_items {
+  id uuid [pk, default: `gen_random_uuid()`]
+  order_id uuid [not null, ref: > orders.id]
+  sku_id uuid [not null, ref: > skus.id]
+  product_id uuid [not null, ref: > products.id]
+  quantity int [not null]
+  unit_price int [not null, note: 'minor units, snapshot at purchase']
+  product_name varchar [not null, note: 'snapshot at purchase']
+  size varchar [not null]
+  color varchar [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    order_id
+    sku_id
+    product_id
+  }
+}
+
+Table order_status_history {
+  id uuid [pk, default: `gen_random_uuid()`]
+  order_id uuid [not null, ref: > orders.id]
+  status order_status [not null]
+  changed_by uuid [ref: > users.id]
+  created_at timestamptz [not null, default: `clock_timestamp()`]
+
+  indexes {
+    (order_id, created_at)
+  }
+}
+
+// ---------------------------------------------------------------- payments
+
+Table payment_links {
+  id uuid [pk, default: `gen_random_uuid()`]
+  sku_id uuid [not null, ref: > skus.id]
+  stripe_payment_link_id varchar [not null, unique]
+  stripe_price_id varchar [not null]
+  unit_amount int [not null, note: 'minor units']
+  deactivated_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    sku_id
+  }
+}
+
+Table payments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  order_id uuid [not null, ref: > orders.id]
+  method payment_method [not null]
+  payment_link_id uuid [ref: > payment_links.id]
+  stripe_checkout_session_id varchar [unique]
+  stripe_payment_intent_id varchar [unique]
+  stripe_refund_id varchar
+  amount int [not null, note: 'minor units']
+  currency char(3) [not null, default: 'usd']
+  status payment_status [not null, default: 'pending']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    order_id
+  }
+}
+
+Table stripe_webhook_events {
+  id varchar [pk, note: 'Stripe event id; idempotency key']
+  type varchar [not null]
+  payload jsonb [not null]
+  processed_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+}
+
+// ---------------------------------------------------------------- notifications
+
+Table low_stock_events {
+  id uuid [pk, default: `gen_random_uuid()`]
+  product_id uuid [not null, ref: > products.id]
+  triggered_by_sku_id uuid [ref: > skus.id]
+  stock_at_trigger int [not null]
+  resolved_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (product_id, created_at)
+  }
+}
+
+Table stock_notifications {
+  id uuid [pk, default: `gen_random_uuid()`]
+  low_stock_event_id uuid [not null, ref: > low_stock_events.id]
+  user_id uuid [not null, ref: > users.id]
+  status notification_status [not null, default: 'pending']
+  error_message text
+  sent_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (low_stock_event_id, user_id) [unique]
+  }
+}
+
+TableGroup auth {
+  users
+  password_reset_tokens
+  refresh_tokens
+}
+
+TableGroup catalog {
+  categories
+  products
+  product_images
+  skus
+}
+
+TableGroup cart {
+  carts
+  cart_items
+  likes
+}
+
+TableGroup ordering {
+  orders
+  order_items
+  order_status_history
+}
+
+TableGroup payments_group {
+  payment_links
+  payments
+  stripe_webhook_events
+}
+
+TableGroup notifications {
+  low_stock_events
+  stock_notifications
+}
